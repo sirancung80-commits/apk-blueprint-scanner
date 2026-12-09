@@ -1,0 +1,56 @@
+name: APK Blueprint & UI Scanner
+
+on:
+  push:
+    paths:
+      - 'input-apk/*.apk'
+  workflow_dispatch:
+
+jobs:
+  analyze-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repositori
+        uses: actions/checkout@v4
+
+      - name: Setup Java & Python
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Unduh Apktool
+        run: |
+          wget -q https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool -O apktool
+          wget -q https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.10.0.jar -O apktool.jar
+          chmod +x apktool
+          sudo mv apktool apktool.jar /usr/local/bin/
+
+      - name: Bongkar APK & Jalankan Analisis
+        run: |
+          mkdir -p decoded_output hasil_analisis
+          APK_FILE=$(find input-apk -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "Tidak ada file APK ditemukan di folder input-apk/"
+            exit 1
+          fi
+          echo "Memproses: $APK_FILE"
+          apktool d -f "$APK_FILE" -o decoded_output/app_src
+          python3 scanner.py decoded_output/app_src hasil_analisis
+
+      - name: Ekstrak Aset Ikon & Drawable Penting
+        run: |
+          mkdir -p hasil_analisis/extracted_assets
+          find decoded_output/app_src/res -type f \( -name "*ic_*.png" -o -name "*bg_*.png" -o -name "*app_drawer*.xml" -o -name "*hotseat*.xml" \) -exec cp {} hasil_analisis/extracted_assets/ \; 2>/dev/null || true
+
+      - name: Upload Hasil Catatan & Blueprint
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blueprint-Spesifikasi-Aplikasi
+          path: hasil_analisis/
